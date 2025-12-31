@@ -1,0 +1,59 @@
+//copie colle sa dans la console du jeux
+
+(function () {
+    if (window.timeScalePatcher) {
+        console.warn("Time-scaler already active (use window.timeScalePatcher.undo())");
+        return;
+    }
+
+    const SCALE = 2.0; // 2.0x speed
+
+    const realPerfNow = performance.now.bind(performance);
+    const realDateNow = Date.now.bind(Date);
+    const realRAF = window.requestAnimationFrame.bind(window);
+
+    const realStartPerf = realPerfNow();
+    const fakeStartPerf = realStartPerf;
+
+    const realStartDate = realDateNow();
+    const fakeStartDate = realStartDate;
+
+    // Replace performance.now()
+    performance.now = function () {
+        return fakeStartPerf + (realPerfNow() - realStartPerf) * SCALE;
+    };
+
+    // Replace Date.now()
+    Date.now = function () {
+        return Math.floor(fakeStartDate + (realDateNow() - realStartDate) * SCALE);
+    };
+
+    // Wrap requestAnimationFrame so callbacks get scaled timestamp
+    window.requestAnimationFrame = function (cb) {
+        return realRAF(function () {
+            try {
+                cb(performance.now());
+            } catch (e) {
+                setTimeout(() => { throw e; }, 0);
+            }
+        });
+    };
+
+    // Expose undo + current scale
+    window.timeScalePatcher = {
+        scale: SCALE,
+        undo: function () {
+            performance.now = realPerfNow;
+            Date.now = realDateNow;
+            window.requestAnimationFrame = realRAF;
+            delete window.timeScalePatcher;
+            console.log("Time-scaler undone");
+        }
+    };
+
+    console.log(
+        "Time-scaler injected: running at",
+        SCALE,
+        "x speed. To undo, call window.timeScalePatcher.undo()"
+    );
+})();
